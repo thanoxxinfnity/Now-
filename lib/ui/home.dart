@@ -338,6 +338,7 @@ class _ComposerState extends State<_Composer> {
     final txt = widget.controller.text;
     final hints = txt.startsWith('/') && !txt.contains(' ') ? widget.commands.keys.where((k) => k.startsWith(txt.toLowerCase())).toList() : <String>[];
     final plan = app.mode == 'plan';
+    final wide = MediaQuery.sizeOf(context).width >= 400; // narrow phones: icon-only chips
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
       padding: const EdgeInsets.fromLTRB(12, 6, 8, 8),
@@ -398,8 +399,10 @@ class _ComposerState extends State<_Composer> {
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.public_rounded, size: 15, color: app.settings.research ? Tk.accentInk : Tk.faint),
-                const SizedBox(width: 5),
-                Text('Web', style: ts(12.5, w: 500, color: app.settings.research ? Tk.accentInk : Tk.faint)),
+                if (wide) ...[
+                  const SizedBox(width: 5),
+                  Text('Web', style: ts(12.5, w: 500, color: app.settings.research ? Tk.accentInk : Tk.faint)),
+                ],
               ]),
             ),
           ),
@@ -419,8 +422,10 @@ class _ComposerState extends State<_Composer> {
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(plan ? Icons.map_outlined : Icons.construction_rounded, size: 15, color: plan ? Tk.warn : Tk.faint),
-                const SizedBox(width: 5),
-                Text(plan ? 'Plan' : 'Build', style: ts(12.5, w: 500, color: plan ? Tk.warn : Tk.faint)),
+                if (wide) ...[
+                  const SizedBox(width: 5),
+                  Text(plan ? 'Plan' : 'Build', style: ts(12.5, w: 500, color: plan ? Tk.warn : Tk.faint)),
+                ],
               ]),
             ),
           ),
@@ -599,7 +604,7 @@ class _HistoryDrawerState extends State<_HistoryDrawer> {
         onTap: f,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: Row(children: [Icon(i, size: 19, color: Tk.dim), const SizedBox(width: 14), Text(t, style: ts(15, color: Tk.text))]),
+          child: Row(children: [Icon(i, size: 19, color: Tk.dim), const SizedBox(width: 14), Expanded(child: Text(t, style: ts(15, color: Tk.text), maxLines: 1, overflow: TextOverflow.ellipsis))]),
         ),
       );
 }

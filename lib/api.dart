@@ -13,7 +13,7 @@ class ApiError implements Exception {
 Map<String, String> _headers(ProviderConfig p) => {
       'Content-Type': 'application/json',
       if (p.apiKey.isNotEmpty) 'Authorization': 'Bearer ${p.apiKey}',
-      if (p.kind == ProviderKind.openrouter) 'X-Title': 'Mugen AI',
+      if (p.kind == ProviderKind.openrouter) 'X-Title': 'Aura AI',
     };
 
 String _trimSlash(String s) => s.endsWith('/') ? s.substring(0, s.length - 1) : s;

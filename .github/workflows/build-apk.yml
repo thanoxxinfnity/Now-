@@ -1,4 +1,4 @@
-name: Build Mugen APK
+name: Build Aura APK
 on:
   push:
   workflow_dispatch:
@@ -27,19 +27,19 @@ jobs:
       - run: flutter build apk --release --split-per-abi
       - uses: actions/upload-artifact@v4
         with:
-          name: mugen-ai-apk
+          name: aura-ai-apk
           path: build/app/outputs/flutter-apk/*-release.apk
       - name: Publish release (download link)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk MugenAI.apk
-          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk MugenAI-32bit.apk
-          gh release create "mugen-${{ github.run_number }}" MugenAI.apk MugenAI-32bit.apk \
-            --title "Mugen AI build ${{ github.run_number }}" \
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk AuraAI.apk
+          cp build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk AuraAI-32bit.apk
+          gh release create "aura-${{ github.run_number }}" AuraAI.apk AuraAI-32bit.apk \
+            --title "Aura AI build ${{ github.run_number }}" \
             --notes "Debug-signed release APK. Install and enjoy." --latest
 
-  # Proves the workflow Mugen pushes for *generated* apps really produces an APK.
+  # Proves the workflow Aura pushes for *generated* apps really produces an APK.
   template-check:
     runs-on: ubuntu-latest
     timeout-minutes: 45

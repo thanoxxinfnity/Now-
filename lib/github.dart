@@ -5,7 +5,7 @@ import 'api.dart' show ApiError;
 
 /// Shell that creates the android/ folder next to the generated Dart code.
 String scaffoldScript(String pkg, String title) => '''
-flutter create --platforms=android --project-name $pkg --org com.mugen --description "$title" /tmp/scaffold
+flutter create --platforms=android --project-name $pkg --org com.aura --description "$title" /tmp/scaffold
 rm -rf android
 cp -r /tmp/scaffold/android ./android
 sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\\n    <application|' android/app/src/main/AndroidManifest.xml
@@ -49,13 +49,13 @@ ${_indent(scaffoldScript(pkg, title), 10)}
           GH_TOKEN: \${{ github.token }}
         run: |
           cp build/app/outputs/flutter-apk/app-release.apk "$pkg.apk"
-          gh release create "build-\${{ github.run_number }}" "$pkg.apk" --title "$title build \${{ github.run_number }}" --notes "Built by Mugen AI" --latest
+          gh release create "build-\${{ github.run_number }}" "$pkg.apk" --title "$title build \${{ github.run_number }}" --notes "Built by Aura AI" --latest
 ''';
 
-/// Workflow used by the Mugen CLI hub: installs a CLI-Anything / CLI-Hub tool
+/// Workflow used by the Aura CLI hub: installs a CLI-Anything / CLI-Hub tool
 /// on a GitHub runner and runs a command with it.
 const cliRunnerWorkflow = r'''
-name: Mugen CLI Runner
+name: Aura CLI Runner
 on:
   workflow_dispatch:
     inputs:
@@ -141,7 +141,7 @@ class GitHub {
         'name': name,
         'private': !public,
         'auto_init': true,
-        'description': 'Built with Mugen AI',
+        'description': 'Built with Aura AI',
       });
       await Future.delayed(const Duration(seconds: 2));
       return Map<String, dynamic>.from(r);

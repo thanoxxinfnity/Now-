@@ -7,6 +7,8 @@ import 'background.dart';
 import 'engine.dart';
 import 'github.dart';
 import 'models.dart';
+import 'parser.dart';
+import 'prompts.dart';
 import 'store.dart';
 
 class AppState extends ChangeNotifier with WidgetsBindingObserver {
@@ -22,10 +24,17 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   String? error;
   final Map<String, bool> fetching = {};
   final successTick = ValueNotifier<int>(0);
+  final draft = ValueNotifier<String?>(null); // text to put back into the composer
+  late MemoryStore memoryStore;
+  List<String> memory = [];
+  String newMode = 'build'; // mode for a chat that does not exist yet
+  final Map<String, JobEngine> _local = {};
 
   Future<void> init() async {
     docsDir = (await getApplicationDocumentsDirectory()).path;
     chats = ChatStore(docsDir);
+    memoryStore = MemoryStore(docsDir);
+    memory = memoryStore.load();
     await settings.load();
     FlutterForegroundTask.addTaskDataCallback(_onData);
     WidgetsBinding.instance.addObserver(this);
@@ -77,6 +86,10 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
           final fresh = chats.load(id!);
           if (fresh != null) current = fresh;
         }
+        notifyListeners();
+        break;
+      case 'memory':
+        memory = memoryStore.load();
         notifyListeners();
         break;
       case 'success':
@@ -189,7 +202,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   // ------------------------------------------------------------ sending
-  JobSpec? _spec(String chatId, String kind) {
+  JobSpec? _spec(String chatId, String kind, {Chat? chat}) {
     final p = selProvider;
     final m = selModel;
     if (p == null || m == null) return null;
@@ -198,6 +211,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       research: settings.research, systemExtra: settings.systemExtra,
       temperature: settings.temperature, ghToken: settings.ghToken.trim(),
       publicRepo: settings.publicRepo, autoFix: settings.autoFix, docsDir: docsDir,
+      mode: chat?.mode ?? newMode,
     );
   }
 
@@ -208,7 +222,9 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       if (settings.backgroundMode) {
         await Background.start(spec);
       } else {
-        unawaited(JobEngine(spec, handle, (a, b) {}).run());
+        final eng = JobEngine(spec, handle, (a, b) {});
+        _local[spec.chatId] = eng;
+        unawaited(eng.run().whenComplete(() => _local.remove(spec.chatId)));
       }
     } catch (e) {
       running.remove(spec.chatId);
@@ -227,10 +243,15 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       c = Chat(id: DateTime.now().microsecondsSinceEpoch.toRadixString(36));
       current = c;
     }
-    c.messages.add(Msg(id: DateTime.now().microsecondsSinceEpoch.toRadixString(36), role: 'user', text: t));
+    if (current == c && c.messages.isEmpty) c.mode = newMode;
+    final userId = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    // checkpoint: project files as they are before this prompt (rewind target)
+    c.checkpoints[userId] = Map<String, String>.from(c.project?.files ?? {});
+    if (c.checkpoints.length > 100) c.checkpoints.remove(c.checkpoints.keys.first);
+    c.messages.add(Msg(id: userId, role: 'user', text: t));
     chats.save(c);
     history = chats.all();
-    final spec = _spec(c.id, 'chat')!;
+    final spec = _spec(c.id, 'chat', chat: c)!;
     // placeholder so the UI shows the thinking state immediately
     c.messages.add(Msg(id: 'pending', role: 'assistant', text: '', model: spec.modelId));
     notifyListeners();
@@ -247,7 +268,7 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
       notifyListeners();
       return;
     }
-    final spec = _spec(c.id, 'push');
+    final spec = _spec(c.id, 'push', chat: c);
     if (spec == null) return;
     c.project!.status = 'pushing';
     c.project!.attempts = 0;
@@ -264,7 +285,101 @@ class AppState extends ChangeNotifier with WidgetsBindingObserver {
     await send('${JobEngine.fixMarker}${_fix(log)}');
   }
 
-  String _fix(String log) => 'The GitHub Actions build of the app FAILED. End of the failing log:\n\n```\n$log\n```\n\nFind the cause and fix it. Reply with one short line, then a <mugen-project> block with ONLY the changed files (complete content).';
+  String _fix(String log) => 'The GitHub Actions build of the app FAILED. End of the failing log:\n\n```\n$log\n```\n\nFind the cause and fix it. Reply with one short line, then a <aura-project> block with ONLY the changed files (complete content).';
 
   bool isRunning(String? id) => id != null && running.contains(id);
+
+  // ------------------------------------------------------------ modes, stop, rewind, compact
+  String get mode => current?.mode ?? newMode;
+
+  void setMode(String m) {
+    if (current == null || current!.messages.isEmpty) {
+      newMode = m;
+      current?.mode = m;
+    } else {
+      current!.mode = m;
+      chats.save(current!);
+    }
+    notifyListeners();
+  }
+
+  /// Esc-equivalent: stops the running generation / build watcher.
+  void stop() {
+    final id = current?.id;
+    if (id == null) return;
+    if (settings.backgroundMode) {
+      Background.cancel(id);
+    } else {
+      _local[id]?.cancel();
+    }
+  }
+
+  /// Restores chat and project files to just before the given user message.
+  /// Returns the text of that message (so it can be edited and resent), or null.
+  String? rewindTo(String userMsgId) {
+    final c = current;
+    if (c == null || isRunning(c.id)) return null;
+    final i = c.messages.indexWhere((m) => m.id == userMsgId);
+    if (i < 0) return null;
+    final text = c.messages[i].text;
+    final snap = c.checkpoints[userMsgId];
+    c.messages.removeRange(i, c.messages.length);
+    // drop checkpoints of removed prompts
+    c.checkpoints.removeWhere((k, _) => !c.messages.any((m) => m.id == k) && k != userMsgId);
+    c.checkpoints.remove(userMsgId);
+    if (snap != null) {
+      if (snap.isEmpty) {
+        c.project = null;
+      } else if (c.project != null) {
+        c.project!.files = Map<String, String>.from(snap);
+        c.project!.status = 'idle';
+        c.project!.steps = [];
+      }
+    }
+    if (c.compacted > c.messages.length) {
+      c.compacted = 0;
+      c.summary = '';
+    }
+    chats.save(c);
+    history = chats.all();
+    notifyListeners();
+    return text.startsWith(JobEngine.fixMarker) ? '' : text;
+  }
+
+  Future<void> compact() async {
+    final c = current;
+    if (c == null || c.messages.isEmpty) return;
+    final spec = _spec(c.id, 'compact', chat: c);
+    if (spec == null) return;
+    await _dispatch(spec);
+  }
+
+  void forgetMemory(int i) {
+    final all = memoryStore.load();
+    if (i >= 0 && i < all.length) all.removeAt(i);
+    memoryStore.save(all);
+    memory = all;
+    notifyListeners();
+  }
+
+  void addMemory(String t) {
+    memoryStore.add(t);
+    memory = memoryStore.load();
+    notifyListeners();
+  }
+
+  /// Estimated token split of the current chat context (for the inspector).
+  Map<String, int> contextBreakdown() {
+    final c = current;
+    final live = c == null ? <Msg>[] : c.messages.skip(c.compacted).where((m) => m.id != 'pending').toList();
+    final files = c?.project?.files.values.fold<int>(0, (a, f) => a + estTokens(f)) ?? 0;
+    return {
+      'System prompt': estTokens(auraSystemPrompt),
+      'Instructions (AURA.md)': estTokens(settings.systemExtra),
+      'Memory': memory.fold<int>(0, (a, m) => a + estTokens(m)),
+      'Summary': estTokens(c?.summary ?? ''),
+      'Project files': files,
+      'Messages': live.fold<int>(0, (a, m) => a + estTokens(m.text)),
+    };
+  }
 }

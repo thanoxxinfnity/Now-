@@ -64,7 +64,7 @@ class SettingsScreen extends StatelessWidget {
           },
         ),
         const SizedBox(height: 24),
-        Center(child: Text('Mugen AI 1.0', style: ts(12.5, color: Tk.faint))),
+        Center(child: Text('Aura AI 1.0', style: ts(12.5, color: Tk.faint))),
       ]),
     );
   }
@@ -234,7 +234,7 @@ class _GithubCardState extends State<_GithubCard> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('Personal access token', style: ts(14.5, w: 600)),
         const SizedBox(height: 4),
-        Text('github.com/settings/tokens - classic token, scopes: repo + workflow. Mugen uses it to create a repo, push the code and build the APK with GitHub Actions.', style: ts(12.5, color: Tk.faint, h: 1.4)),
+        Text('github.com/settings/tokens - classic token, scopes: repo + workflow. Aura uses it to create a repo, push the code and build the APK with GitHub Actions.', style: ts(12.5, color: Tk.faint, h: 1.4)),
         const SizedBox(height: 10),
         _Field(label: 'ghp_… / github_pat_…', initial: s.ghToken, obscure: true, onChanged: (v) {
           s.ghToken = v.trim();

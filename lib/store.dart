@@ -111,3 +111,29 @@ class SettingsStore {
   }
 
 }
+
+/// Persistent memory shared by the UI and the background isolate (one JSON file).
+class MemoryStore {
+  final File file;
+  MemoryStore(String docsDir) : file = File('$docsDir/memory.json');
+
+  List<String> load() {
+    if (!file.existsSync()) return [];
+    try {
+      return List<String>.from(jsonDecode(file.readAsStringSync()));
+    } catch (_) {
+      return [];
+    }
+  }
+
+  void save(List<String> items) => file.writeAsStringSync(jsonEncode(items), flush: true);
+
+  void add(String item) {
+    final t = item.trim();
+    if (t.isEmpty) return;
+    final all = load();
+    if (all.any((e) => e.toLowerCase() == t.toLowerCase())) return;
+    all.add(t);
+    save(all.length > 60 ? all.sublist(all.length - 60) : all);
+  }
+}

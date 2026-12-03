@@ -7,12 +7,13 @@ import 'models.dart';
 /// Entry point of the background isolate. It keeps running (with a sticky
 /// notification) even when the app is swiped away from recents.
 @pragma('vm:entry-point')
-void mugenServiceCallback() {
-  FlutterForegroundTask.setTaskHandler(MugenTaskHandler());
+void auraServiceCallback() {
+  FlutterForegroundTask.setTaskHandler(AuraTaskHandler());
 }
 
-class MugenTaskHandler extends TaskHandler {
+class AuraTaskHandler extends TaskHandler {
   int _active = 0;
+  final Map<String, JobEngine> _engines = {};
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
@@ -28,6 +29,10 @@ class MugenTaskHandler extends TaskHandler {
   @override
   void onReceiveData(Object data) {
     if (data is! String) return;
+    if (data.startsWith('cancel:')) {
+      _engines[data.substring(7)]?.cancel();
+      return;
+    }
     try {
       final spec = JobSpec.fromJson(Map<String, dynamic>.from(jsonDecode(data)));
       _run(spec);
@@ -43,7 +48,9 @@ class MugenTaskHandler extends TaskHandler {
       (e) => FlutterForegroundTask.sendDataToMain(e),
       (title, text) => FlutterForegroundTask.updateService(notificationTitle: title, notificationText: text),
     );
+    _engines[spec.chatId] = engine;
     await engine.run();
+    _engines.remove(spec.chatId);
     _active--;
     if (_active == 0) {
       await Future.delayed(const Duration(seconds: 45)); // leave the final status visible
@@ -58,8 +65,8 @@ class Background {
   static void init() {
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
-        channelId: 'mugen_work',
-        channelName: 'Mugen background work',
+        channelId: 'aura_work',
+        channelName: 'Aura background work',
         channelDescription: 'Keeps chats and APK builds running while the app is closed.',
         onlyAlertOnce: true,
       ),
@@ -79,6 +86,8 @@ class Background {
     }
   }
 
+  static void cancel(String chatId) => FlutterForegroundTask.sendDataToTask('cancel:$chatId');
+
   static Future<void> requestPermissions() async {
     if (await FlutterForegroundTask.checkNotificationPermission() != NotificationPermission.granted) {
       await FlutterForegroundTask.requestNotificationPermission();
@@ -94,9 +103,9 @@ class Background {
       _ready = Completer<void>();
       final r = await FlutterForegroundTask.startService(
         serviceId: 4242,
-        notificationTitle: 'Mugen is working',
+        notificationTitle: 'Aura is working',
         notificationText: 'Starting...',
-        callback: mugenServiceCallback,
+        callback: auraServiceCallback,
       );
       if (r is ServiceRequestFailure) throw r.error;
       await _ready!.future.timeout(const Duration(seconds: 8), onTimeout: () {});

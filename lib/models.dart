@@ -135,19 +135,42 @@ class Chat {
   int updated;
   List<Msg> messages;
   Project? project;
-  Chat({required this.id, this.title = 'New chat', int? updated, List<Msg>? messages, this.project})
-      : updated = updated ?? DateTime.now().millisecondsSinceEpoch,
-        messages = messages ?? [];
+  String summary; // compacted history
+  int compacted; // messages[0..compacted) are replaced by [summary] in the model context
+  String mode; // build | plan
+  Map<String, Map<String, String>> checkpoints; // user msg id -> project files before it
+  int usedIn; // estimated tokens sent
+  int usedOut; // estimated tokens received
+  Chat({
+    required this.id,
+    this.title = 'New chat',
+    int? updated,
+    List<Msg>? messages,
+    this.project,
+    this.summary = '',
+    this.compacted = 0,
+    this.mode = 'build',
+    Map<String, Map<String, String>>? checkpoints,
+    this.usedIn = 0,
+    this.usedOut = 0,
+  })  : updated = updated ?? DateTime.now().millisecondsSinceEpoch,
+        messages = messages ?? [],
+        checkpoints = checkpoints ?? {};
 
   Map<String, dynamic> toJson() => {
         'id': id, 'title': title, 'updated': updated,
         'messages': messages.map((m) => m.toJson()).toList(),
         'project': project?.toJson(),
+        'summary': summary, 'compacted': compacted, 'mode': mode,
+        'checkpoints': checkpoints, 'usedIn': usedIn, 'usedOut': usedOut,
       };
   factory Chat.fromJson(Map<String, dynamic> j) => Chat(
         id: j['id'], title: j['title'] ?? 'Chat', updated: j['updated'],
         messages: (j['messages'] as List? ?? []).map((e) => Msg.fromJson(Map<String, dynamic>.from(e))).toList(),
         project: j['project'] == null ? null : Project.fromJson(Map<String, dynamic>.from(j['project'])),
+        summary: j['summary'] ?? '', compacted: j['compacted'] ?? 0, mode: j['mode'] ?? 'build',
+        checkpoints: (j['checkpoints'] as Map? ?? {}).map((k, v) => MapEntry(k as String, Map<String, String>.from(v as Map))),
+        usedIn: j['usedIn'] ?? 0, usedOut: j['usedOut'] ?? 0,
       );
   String encode() => jsonEncode(toJson());
 }
@@ -165,23 +188,24 @@ class JobSpec {
   final bool publicRepo;
   final bool autoFix;
   final String docsDir;
+  final String mode;
 
   JobSpec({
     required this.chatId, required this.kind, required this.provider, required this.modelId,
     required this.research, required this.systemExtra, required this.temperature,
-    required this.ghToken, required this.publicRepo, required this.autoFix, required this.docsDir,
+    required this.ghToken, required this.publicRepo, required this.autoFix, required this.docsDir, this.mode = 'build',
   });
 
   Map<String, dynamic> toJson() => {
         'chatId': chatId, 'kind': kind, 'provider': provider.toJson(), 'modelId': modelId,
         'research': research, 'systemExtra': systemExtra, 'temperature': temperature,
-        'ghToken': ghToken, 'publicRepo': publicRepo, 'autoFix': autoFix, 'docsDir': docsDir,
+        'ghToken': ghToken, 'publicRepo': publicRepo, 'autoFix': autoFix, 'docsDir': docsDir, 'mode': mode,
       };
   factory JobSpec.fromJson(Map<String, dynamic> j) => JobSpec(
         chatId: j['chatId'], kind: j['kind'],
         provider: ProviderConfig.fromJson(Map<String, dynamic>.from(j['provider'])),
         modelId: j['modelId'], research: j['research'], systemExtra: j['systemExtra'] ?? '',
         temperature: (j['temperature'] as num).toDouble(), ghToken: j['ghToken'] ?? '',
-        publicRepo: j['publicRepo'] ?? true, autoFix: j['autoFix'] ?? true, docsDir: j['docsDir'],
+        publicRepo: j['publicRepo'] ?? true, autoFix: j['autoFix'] ?? true, docsDir: j['docsDir'], mode: j['mode'] ?? 'build',
       );
 }

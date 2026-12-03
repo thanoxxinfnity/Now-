@@ -9,9 +9,9 @@ import '../theme.dart';
 import 'scope.dart';
 import 'widgets.dart';
 
-/// Mugen CLI: every software CLI from the CLI-Anything / CLI-Hub registry.
+/// Aura CLI: every software CLI from the CLI-Anything / CLI-Hub registry.
 /// Phones cannot run desktop CLIs, so "Run in cloud" installs the CLI on a
-/// GitHub Actions runner in the user's own `mugen-cli-runner` repo and streams the log back.
+/// GitHub Actions runner in the user's own `aura-cli-runner` repo and streams the log back.
 class CliHubScreen extends StatefulWidget {
   const CliHubScreen({super.key});
   @override
@@ -57,7 +57,7 @@ class _CliHubState extends State<CliHubScreen> {
         elevation: 0,
         scrolledUnderElevation: 0,
         leading: MIconBtn(Icons.arrow_back_rounded, color: Tk.text, onTap: () => Navigator.pop(context)),
-        title: Text('Mugen CLI hub', style: ts(19, w: 600)),
+        title: Text('Aura CLI hub', style: ts(19, w: 600)),
         actions: [MIconBtn(Icons.refresh_rounded, onTap: _load)],
       ),
       body: Column(children: [
@@ -80,7 +80,7 @@ class _CliHubState extends State<CliHubScreen> {
         ),
         Expanded(
           child: loading
-              ? const Center(child: MugenOrb(size: 70, active: true))
+              ? const Center(child: AuraOrb(size: 70, active: true))
               : err != null
                   ? Center(child: Text(err!, style: ts(14, color: Tk.danger)))
                   : ListView.builder(
@@ -122,7 +122,7 @@ class _CliCard extends StatelessWidget {
                   builder: (_) => AppScope(state: AppScope.read(context), child: _RunSheet(cli: cli)),
                 )),
             const SizedBox(width: 8),
-            MBtn('Ask Mugen', icon: Icons.auto_awesome, small: true, onTap: () async {
+            MBtn('Ask Aura', icon: Icons.auto_awesome, small: true, onTap: () async {
               final app = AppScope.read(context);
               app.newChat();
               Navigator.pop(context);
@@ -162,16 +162,16 @@ class _RunSheetState extends State<_RunSheet> {
     });
     try {
       final gh = GitHub(tok);
-      setState(() => stage = 'Preparing mugen-cli-runner repo');
+      setState(() => stage = 'Preparing aura-cli-runner repo');
       final owner = await gh.login();
-      final repo = await gh.ensureRepo(owner, 'mugen-cli-runner', public: true);
+      final repo = await gh.ensureRepo(owner, 'aura-cli-runner', public: true);
       final branch = (repo['default_branch'] ?? 'main') as String;
-      await gh.pushFiles(owner, 'mugen-cli-runner', branch, {'.github/workflows/run-cli.yml': cliRunnerWorkflow}, 'Mugen: CLI runner');
+      await gh.pushFiles(owner, 'aura-cli-runner', branch, {'.github/workflows/run-cli.yml': cliRunnerWorkflow}, 'Aura: CLI runner');
       await Future.delayed(const Duration(seconds: 3));
       setState(() => stage = 'Starting run');
-      final before = await gh.listRuns(owner, 'mugen-cli-runner');
+      final before = await gh.listRuns(owner, 'aura-cli-runner');
       final lastId = before.isEmpty ? 0 : before.first['id'] as int;
-      await gh.dispatch(owner, 'mugen-cli-runner', 'run-cli.yml', {
+      await gh.dispatch(owner, 'aura-cli-runner', 'run-cli.yml', {
         'cli_name': '${widget.cli['name']}',
         'install_cmd': '${widget.cli['install_cmd']}',
         'command': cmd.text.trim(),
@@ -179,7 +179,7 @@ class _RunSheetState extends State<_RunSheet> {
       Map<String, dynamic>? run;
       for (var i = 0; i < 30 && run == null; i++) {
         await Future.delayed(const Duration(seconds: 3));
-        final runs = await gh.listRuns(owner, 'mugen-cli-runner');
+        final runs = await gh.listRuns(owner, 'aura-cli-runner');
         if (runs.isNotEmpty && (runs.first['id'] as int) != lastId) run = Map<String, dynamic>.from(runs.first);
       }
       if (run == null) throw 'The run did not start';
@@ -187,9 +187,9 @@ class _RunSheetState extends State<_RunSheet> {
         if (!mounted) return;
         setState(() => stage = 'Running on GitHub (${run!['status']})...');
         await Future.delayed(const Duration(seconds: 6));
-        run = await gh.getRun(owner, 'mugen-cli-runner', run['id'] as int);
+        run = await gh.getRun(owner, 'aura-cli-runner', run['id'] as int);
       }
-      final out = await gh.jobLog(owner, 'mugen-cli-runner', run['id'] as int);
+      final out = await gh.jobLog(owner, 'aura-cli-runner', run['id'] as int);
       if (!mounted) return;
       setState(() {
         stage = run!['conclusion'] == 'success' ? 'Done' : 'Finished: ${run['conclusion']}';

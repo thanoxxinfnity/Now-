@@ -5,6 +5,8 @@ import '../models.dart';
 import '../state.dart';
 import '../theme.dart';
 import 'cli_hub.dart';
+import 'context_sheet.dart';
+import 'memory.dart';
 import 'message_view.dart';
 import 'model_picker.dart';
 import 'scope.dart';
@@ -36,9 +38,29 @@ class _HomeScreenState extends State<HomeScreen> {
   final _ctrl = TextEditingController();
   final _scaffold = GlobalKey<ScaffoldState>();
   int _lastLen = 0;
+  AppState? _app;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final a = AppScope.read(context);
+    if (_app != a) {
+      _app?.draft.removeListener(_onDraft);
+      _app = a..draft.addListener(_onDraft);
+    }
+  }
+
+  void _onDraft() {
+    final d = _app?.draft.value;
+    if (d == null) return;
+    _ctrl.text = d;
+    _ctrl.selection = TextSelection.collapsed(offset: d.length);
+    _app!.draft.value = null;
+  }
 
   @override
   void dispose() {
+    _app?.draft.removeListener(_onDraft);
     _scroll.dispose();
     _ctrl.dispose();
     super.dispose();
@@ -56,6 +78,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final app = AppScope.read(context);
     final t = text.trim();
     if (t.isEmpty) return;
+    if (t.startsWith('/') && await _command(t, app)) {
+      _ctrl.clear();
+      return;
+    }
     final ok = await app.send(t);
     if (!ok) {
       if (!mounted) return;
@@ -67,6 +93,83 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scroll.hasClients) _scroll.animateTo(_scroll.position.maxScrollExtent + 200, duration: const Duration(milliseconds: 300), curve: Curves.easeOutCubic);
     });
+  }
+
+  /// Slash commands. Returns true when the text was a command.
+  Future<bool> _command(String t, AppState app) async {
+    final cmd = t.split(' ').first.toLowerCase();
+    switch (cmd) {
+      case '/context':
+        showContextSheet(context);
+      case '/compact':
+        if (app.current == null) {
+          toast(context, 'Nothing to compact yet.');
+        } else {
+          app.compact();
+        }
+      case '/plan':
+        app.setMode('plan');
+        toast(context, 'Plan mode: research and plan only.');
+      case '/build':
+        app.setMode('build');
+        toast(context, 'Build mode: Aura can write and ship code.');
+      case '/memory':
+        Navigator.push(context, fadeRoute(const MemoryScreen()));
+      case '/model':
+        showModelPicker(context);
+      case '/new':
+        app.newChat();
+      case '/rewind':
+        final c = app.current;
+        final last = c?.messages.where((m) => m.role == 'user').lastOrNull;
+        if (last == null || app.isRunning(c!.id)) {
+          toast(context, 'Nothing to rewind.');
+        } else {
+          final txt = app.rewindTo(last.id);
+          if (txt != null) _ctrl.text = txt;
+          return true;
+        }
+      case '/help':
+        _help();
+      default:
+        return false;
+    }
+    return true;
+  }
+
+  static const commands = {
+    '/context': 'Show token usage and what fills the context',
+    '/compact': 'Summarise older messages to free context',
+    '/plan': 'Plan mode - research and plan, no code',
+    '/build': 'Build mode - write and ship code',
+    '/memory': 'View or edit what Aura remembers',
+    '/model': 'Choose another model',
+    '/rewind': 'Undo your last message (chat + code)',
+    '/new': 'Start a new chat',
+    '/help': 'List commands',
+  };
+
+  void _help() {
+    showModalBottomSheet(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: Tk.card,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(Tk.rXl))),
+      builder: (_) => ListView(padding: const EdgeInsets.all(16), shrinkWrap: true, children: [
+        Text('Commands', style: ts(19, w: 650)),
+        const SizedBox(height: 10),
+        for (final e in commands.entries)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Row(children: [
+              SizedBox(width: 92, child: Text(e.key, style: ts(14, mono: true, color: Tk.accentInk))),
+              Expanded(child: Text(e.value, style: ts(14, color: Tk.dim))),
+            ]),
+          ),
+        const SizedBox(height: 8),
+        Text('Long-press one of your messages to rewind or edit it.', style: ts(12.5, color: Tk.faint)),
+      ]),
+    );
   }
 
   @override
@@ -95,7 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
           Column(children: [
             _topBar(app, chat, running),
             Expanded(child: chat == null ? _empty() : _list(app, chat, running)),
-            _Composer(controller: _ctrl, running: running, onSend: _send),
+            _Composer(controller: _ctrl, running: running, onSend: _send, commands: commands),
           ]),
           Positioned.fill(child: TechniqueOverlay(trigger: app.successTick)),
         ]),
@@ -108,12 +211,24 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Row(children: [
           MIconBtn(Icons.menu_rounded, onTap: () => _scaffold.currentState?.openDrawer()),
           const SizedBox(width: 2),
-          if (chat != null) MugenOrb(size: 28, active: running),
+          if (chat != null) AuraOrb(size: 28, active: running),
           if (chat != null) const SizedBox(width: 8),
           Expanded(
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 250),
-              child: Text(chat?.title ?? 'Mugen', key: ValueKey(chat?.title), style: ts(chat == null ? 19 : 16, w: 600), maxLines: 1, overflow: TextOverflow.ellipsis),
+              child: Text(chat?.title ?? 'Aura', key: ValueKey(chat?.title), style: ts(chat == null ? 19 : 16, w: 600), maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ),
+          Pressable(
+            onTap: () => showContextSheet(context),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+              decoration: BoxDecoration(borderRadius: BorderRadius.circular(Tk.r), border: Border.all(color: Tk.border)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.data_usage_rounded, size: 14, color: Tk.faint),
+                const SizedBox(width: 4),
+                Text(fmtTok(totalContext(app.contextBreakdown())), style: ts(12, w: 600, color: Tk.dim)),
+              ]),
             ),
           ),
           MIconBtn(Icons.edit_square, onTap: app.newChat),
@@ -135,7 +250,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             const TechniqueStage(height: 260).animate().fadeIn(duration: 700.ms).scale(begin: const Offset(0.7, 0.7), curve: Curves.easeOutBack, duration: 800.ms),
             const SizedBox(height: 10),
-            Text('Mugen', style: ts(34, w: 650)).animate().fadeIn(delay: 200.ms, duration: 500.ms).slideY(begin: 0.2),
+            Text('Aura', style: ts(34, w: 650)).animate().fadeIn(delay: 200.ms, duration: 500.ms).slideY(begin: 0.2),
             const SizedBox(height: 6),
             Text('Chat with me, or say "build an app" and get an APK.', textAlign: TextAlign.center, style: ts(15, color: Tk.dim))
                 .animate()
@@ -166,8 +281,19 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget _list(AppState app, Chat chat, bool running) => ListView.builder(
         controller: _scroll,
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-        itemCount: chat.messages.length,
-        itemBuilder: (_, i) {
+        itemCount: chat.messages.length + (chat.compacted > 0 ? 1 : 0),
+        itemBuilder: (_, idx) {
+          if (chat.compacted > 0 && idx == 0) {
+            return Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Row(children: [
+                const Expanded(child: Divider(color: Tk.border)),
+                Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text('${chat.compacted} earlier messages summarised', style: ts(12, color: Tk.faint))),
+                const Expanded(child: Divider(color: Tk.border)),
+              ]),
+            );
+          }
+          final i = idx - (chat.compacted > 0 ? 1 : 0);
           final m = chat.messages[i];
           final last = i == chat.messages.length - 1;
           return MessageView(key: ValueKey(m.id), msg: m, last: last, running: running, status: app.status[chat.id]);
@@ -179,7 +305,8 @@ class _Composer extends StatefulWidget {
   final TextEditingController controller;
   final bool running;
   final ValueChanged<String> onSend;
-  const _Composer({required this.controller, required this.running, required this.onSend});
+  final Map<String, String> commands;
+  const _Composer({required this.controller, required this.running, required this.onSend, required this.commands});
   @override
   State<_Composer> createState() => _ComposerState();
 }
@@ -193,8 +320,8 @@ class _ComposerState extends State<_Composer> {
   }
 
   void _chg() {
-    final h = widget.controller.text.trim().isNotEmpty;
-    if (h != _has) setState(() => _has = h);
+    _has = widget.controller.text.trim().isNotEmpty;
+    setState(() {});
   }
 
   @override
@@ -208,6 +335,9 @@ class _ComposerState extends State<_Composer> {
     final app = AppScope.of(context);
     final m = app.selModel;
     final canSend = _has && !widget.running;
+    final txt = widget.controller.text;
+    final hints = txt.startsWith('/') && !txt.contains(' ') ? widget.commands.keys.where((k) => k.startsWith(txt.toLowerCase())).toList() : <String>[];
+    final plan = app.mode == 'plan';
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 10),
       padding: const EdgeInsets.fromLTRB(12, 6, 8, 8),
@@ -217,6 +347,24 @@ class _ComposerState extends State<_Composer> {
         border: Border.all(color: widget.running ? Tk.accent.withValues(alpha: 0.6) : Tk.border),
       ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
+        if (hints.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final k in hints)
+                Pressable(
+                  onTap: () {
+                    widget.controller.text = '$k ';
+                    widget.controller.selection = TextSelection.collapsed(offset: k.length + 1);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                    decoration: BoxDecoration(color: Tk.raised, borderRadius: BorderRadius.circular(Tk.r), border: Border.all(color: Tk.border)),
+                    child: Text(k, style: ts(12.5, mono: true, color: Tk.accentInk)),
+                  ),
+                ),
+            ]),
+          ),
         TextField(
           controller: widget.controller,
           minLines: 1,
@@ -251,11 +399,32 @@ class _ComposerState extends State<_Composer> {
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 Icon(Icons.public_rounded, size: 15, color: app.settings.research ? Tk.accentInk : Tk.faint),
                 const SizedBox(width: 5),
-                Text('Research', style: ts(12.5, w: 500, color: app.settings.research ? Tk.accentInk : Tk.faint)),
+                Text('Web', style: ts(12.5, w: 500, color: app.settings.research ? Tk.accentInk : Tk.faint)),
               ]),
             ),
           ),
-          const SizedBox(width: 8),
+          const SizedBox(width: 6),
+          Pressable(
+            onTap: () {
+              app.setMode(plan ? 'build' : 'plan');
+              HapticFeedback.selectionClick();
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
+              decoration: BoxDecoration(
+                color: plan ? Tk.warn.withValues(alpha: 0.16) : Colors.transparent,
+                borderRadius: BorderRadius.circular(Tk.r),
+                border: Border.all(color: plan ? Tk.warn.withValues(alpha: 0.6) : Tk.border),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(plan ? Icons.map_outlined : Icons.construction_rounded, size: 15, color: plan ? Tk.warn : Tk.faint),
+                const SizedBox(width: 5),
+                Text(plan ? 'Plan' : 'Build', style: ts(12.5, w: 500, color: plan ? Tk.warn : Tk.faint)),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 6),
           Flexible(
             child: Pressable(
               onTap: () => showModelPicker(context),
@@ -273,7 +442,7 @@ class _ComposerState extends State<_Composer> {
           ),
           const Spacer(),
           Pressable(
-            onTap: canSend ? () => widget.onSend(widget.controller.text) : null,
+            onTap: widget.running ? app.stop : (canSend ? () => widget.onSend(widget.controller.text) : null),
             haptic: true,
             child: AnimatedContainer(
               duration: const Duration(milliseconds: 220),
@@ -285,7 +454,10 @@ class _ComposerState extends State<_Composer> {
                 boxShadow: canSend ? [BoxShadow(color: Tk.accent.withValues(alpha: 0.45), blurRadius: 14)] : null,
               ),
               child: widget.running
-                  ? const Padding(padding: EdgeInsets.all(10), child: CircularProgressIndicator(strokeWidth: 2, color: Tk.accentInk))
+                  ? const Stack(alignment: Alignment.center, children: [
+                      SizedBox(width: 38, height: 38, child: Padding(padding: EdgeInsets.all(3), child: CircularProgressIndicator(strokeWidth: 2, color: Tk.accentInk))),
+                      Icon(Icons.stop_rounded, size: 18, color: Tk.text),
+                    ])
                   : Icon(Icons.arrow_upward_rounded, size: 20, color: canSend ? Colors.white : Tk.faint),
             ),
           ),
@@ -335,9 +507,9 @@ class _HistoryDrawerState extends State<_HistoryDrawer> {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 12, 8),
             child: Row(children: [
-              const MugenOrb(size: 34),
+              const AuraOrb(size: 34),
               const SizedBox(width: 10),
-              Text('Mugen', style: ts(20, w: 650)),
+              Text('Aura', style: ts(20, w: 650)),
             ]),
           ),
           Padding(
@@ -405,9 +577,13 @@ class _HistoryDrawerState extends State<_HistoryDrawer> {
                   ),
           ),
           const Divider(height: 1, color: Tk.border),
-          _tile(Icons.terminal_rounded, 'Mugen CLI hub', () {
+          _tile(Icons.terminal_rounded, 'Aura CLI hub', () {
             Navigator.pop(context);
             Navigator.push(context, fadeRoute(const CliHubScreen()));
+          }),
+          _tile(Icons.psychology_alt_outlined, 'Memory', () {
+            Navigator.pop(context);
+            Navigator.push(context, fadeRoute(const MemoryScreen()));
           }),
           _tile(Icons.settings_outlined, 'Settings', () {
             Navigator.pop(context);

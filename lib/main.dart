@@ -19,16 +19,16 @@ void main() {
     systemNavigationBarColor: Tk.canvas,
     systemNavigationBarIconBrightness: Brightness.light,
   ));
-  runApp(const MugenApp());
+  runApp(const AuraApp());
 }
 
-class MugenApp extends StatefulWidget {
-  const MugenApp({super.key});
+class AuraApp extends StatefulWidget {
+  const AuraApp({super.key});
   @override
-  State<MugenApp> createState() => _MugenAppState();
+  State<AuraApp> createState() => _AuraAppState();
 }
 
-class _MugenAppState extends State<MugenApp> {
+class _AuraAppState extends State<AuraApp> {
   final state = AppState();
 
   @override
@@ -41,7 +41,7 @@ class _MugenAppState extends State<MugenApp> {
   Widget build(BuildContext context) => AppScope(
         state: state,
         child: MaterialApp(
-          title: 'Mugen AI',
+          title: 'Aura AI',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(),
           builder: (context, child) {
@@ -68,7 +68,7 @@ class _MugenAppState extends State<MugenApp> {
               duration: const Duration(milliseconds: 500),
               child: state.ready
                   ? const HomeScreen(key: ValueKey('home'))
-                  : const Scaffold(key: ValueKey('splash'), body: Center(child: MugenOrb(size: 110, active: true))),
+                  : const Scaffold(key: ValueKey('splash'), body: Center(child: AuraOrb(size: 110, active: true))),
             ),
           ),
         ),

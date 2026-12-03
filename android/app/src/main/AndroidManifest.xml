@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
-        android:label="Mugen AI"
+        android:label="Aura AI"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

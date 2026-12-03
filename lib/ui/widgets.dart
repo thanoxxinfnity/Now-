@@ -149,15 +149,15 @@ class Pill extends StatelessWidget {
 
 /// Blue and red energy orbs orbiting and fusing into a violet core - the app's logo
 /// and its "thinking" indicator.
-class MugenOrb extends StatefulWidget {
+class AuraOrb extends StatefulWidget {
   final double size;
   final bool active;
-  const MugenOrb({super.key, this.size = 64, this.active = false});
+  const AuraOrb({super.key, this.size = 64, this.active = false});
   @override
-  State<MugenOrb> createState() => _MugenOrbState();
+  State<AuraOrb> createState() => _AuraOrbState();
 }
 
-class _MugenOrbState extends State<MugenOrb> with SingleTickerProviderStateMixin {
+class _AuraOrbState extends State<AuraOrb> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 7))..repeat();
   @override
   void dispose() {
